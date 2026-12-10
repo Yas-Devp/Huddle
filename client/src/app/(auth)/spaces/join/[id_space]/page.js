@@ -10,6 +10,7 @@ import { toast } from "sonner";
 import { useAuth } from "@/components/context/auth";
 import { Connect_Dash } from "@/components/router/connect_dash";
 import { ModeToggle } from "@/components/mode-toggle";
+import { useWorkspaceSocket } from "@/hooks/useWorkspaceSocket";
 import { Button } from "@/components/ui/button";
 import { Spinner } from "@/components/ui/spinner";
 import {
@@ -21,7 +22,7 @@ import {
 
 import IconRail from "./(components)/(sidebar)/IconRail";
 import MediaBar from "./(components)/(game)/MediaBar";
-import WorkspaceMap from "./(components)/(game)/WorkspaceMap";
+import WorkspaceStage from "./(components)/(game)/WorkspaceStage";
 import WorkspaceSidebar from "./(components)/(sidebar)/WorkspaceSidebar";
 
 const ACTION_BUTTON =
@@ -59,6 +60,15 @@ function SpacePageContent() {
 
   const [sidebarOpen, setSidebarOpen] = useState(true);
   const [mobileOpen, setMobileOpen] = useState(false);
+
+  // Live presence for this room: other members only, never ourselves.
+  const {
+    players: livePlayers,
+    sendMove,
+    error: presenceError,
+  } = useWorkspaceSocket(spaceId, {
+    enabled: state === "ready" && isAuthenticated,
+  });
 
   // Used after an admin rotates the workspace key.
   const refreshWorkspace = useCallback(async () => {
@@ -117,10 +127,33 @@ function SpacePageContent() {
     };
   }, [authLoading, isAuthenticated, reloadToken, router, spaceId]);
 
+  // Presence failures mean the room is open but cannot show anyone else.
+  useEffect(() => {
+    if (!presenceError) return;
+
+    if (presenceError === "UNAUTHORIZED") {
+      toast.error("Your session ended. Please sign in again.");
+      router.replace("/login");
+      return;
+    }
+
+    if (presenceError === "FORBIDDEN") {
+      toast.error("You are not a member of this space.");
+      router.replace(`/spaces/join?next=${encodeURIComponent(String(spaceId))}`);
+      return;
+    }
+
+    toast.error("Lost the real-time connection. Moving alone for now.");
+  }, [presenceError, router, spaceId]);
+
   const firstName = user?.prenom?.trim();
   const displayName = firstName
     ? firstName.charAt(0).toUpperCase() + firstName.slice(1)
     : "You";
+
+  // The avatar label matches what the server sends for other members.
+  const localName =
+    [user?.nom, user?.prenom].filter(Boolean).join(" ") || displayName;
 
   const focusSearch = useCallback(() => {
     const findVisibleInput = () =>
@@ -282,7 +315,12 @@ function SpacePageContent() {
           />
         </div>
 
-        <WorkspaceMap people={people} />
+        <WorkspaceStage
+          localName={localName}
+          start={{ x: membership?.posX ?? 400, y: membership?.posY ?? 300 }}
+          players={livePlayers}
+          onMove={sendMove}
+        />
 
         <button
           type="button"
