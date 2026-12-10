@@ -24,6 +24,7 @@ export function useWorkspaceSocket(workspaceId, { enabled = true } = {}) {
 
   const socketRef = useRef(null);
   const lastSentRef = useRef(0);
+  const lastAnimRef = useRef(null);
 
   const sendMove = useCallback(({ x, y, anim }) => {
     const socket = socketRef.current;
@@ -31,10 +32,13 @@ export function useWorkspaceSocket(workspaceId, { enabled = true } = {}) {
     if (!socket?.connected) return;
 
     const now = Date.now();
+    const isTransition = anim !== lastAnimRef.current;
 
-    if (now - lastSentRef.current < MOVE_INTERVAL_MS) return;
+
+    if (!isTransition && now - lastSentRef.current < MOVE_INTERVAL_MS) return;
 
     lastSentRef.current = now;
+    lastAnimRef.current = anim;
     socket.emit("playerMovement", { x, y, anim });
   }, []);
 
